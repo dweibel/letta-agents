@@ -6,10 +6,8 @@ import pytest
 
 
 @pytest.mark.integration
-def test_agent_invokes_tool(letta_client):
-    from tests.integration.helpers import create_tool_agent_and_invoke
-
-    # Define a top-level function for the tool
+def test_agent_invokes_tool(letta_client, tool_agent_factory):
+    # Use fixture-provided factory to create tool+agent and invoke
     def test_invokable_tool(query: str) -> str:
         """Echo tool used for invocation test.
 
@@ -21,11 +19,12 @@ def test_agent_invokes_tool(letta_client):
         """
         return f"invoked:{query}"
 
-    data = create_tool_agent_and_invoke(letta_client, test_invokable_tool, "hello-tool")
+    data = tool_agent_factory(test_invokable_tool, "hello-tool")
     tool_info = data["tool"]
     agent_id = data["agent_id"]
-    response = data["response"]
-    messages = data["messages"]
+    resp = data["invoke"]()
+    response = resp["response"]
+    messages = resp["messages"]
 
     # Inspect returned messages for a tool_call and tool_return
     messages = getattr(response, "messages", None) or (response.get("messages") if isinstance(response, dict) else [])

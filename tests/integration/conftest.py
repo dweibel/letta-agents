@@ -20,6 +20,52 @@ import time
 from typing import Callable
 
 import pytest
+import json
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_delete(resource, obj_id: str, delete_method_names=('delete', 'remove', 'delete_tool', 'delete_from_id'), max_retries: int = 5, base_delay: float = 0.2, factor: float = 2.0):
+    """Attempt to delete an object from a resource with exponential backoff.
+
+    - resource: the SDK resource object that likely exposes delete-like methods
+    - obj_id: identifier to delete
+    - delete_method_names: method names to try, in order
+    - max_retries: total attempts (including first)
+    - base_delay: initial delay between retries
+    - factor: multiplicative backoff factor
+
+    This helper logs failures but does not raise; callers should use it
+    for best-effort teardown steps where we don't want test runs to fail
+    because cleanup couldn't complete.
+    """
+    if resource is None:
+        logger.debug("No resource provided for deletion of %s", obj_id)
+        return False
+
+    attempt = 0
+    delay = base_delay
+    last_exc = None
+    for method_name in delete_method_names:
+        delete_fn = getattr(resource, method_name, None)
+        if not callable(delete_fn):
+            continue
+
+        while attempt < max_retries:
+            try:
+                delete_fn(obj_id)
+                logger.info("Deleted %s via %s", obj_id, method_name)
+                return True
+            except Exception as exc:
+                last_exc = exc
+                attempt += 1
+                logger.warning("Delete attempt %d/%d for %s via %s failed: %s", attempt, max_retries, obj_id, method_name, exc)
+                time.sleep(delay)
+                delay *= factor
+
+    logger.error("Failed to delete %s after %d attempts; last error: %s", obj_id, max_retries, last_exc)
+    return False
 
 try:
     from letta_client import Letta
@@ -132,16 +178,7 @@ def server_state_snapshot(letta_client):
 
         # If agent name or id starts with 'test', delete it
         if str(aid).startswith("test") or (isinstance(name, str) and name.startswith("test")):
-            try:
-                letta_client.agents.delete(aid)
-            except Exception:
-                # Best-effort: try again after a short pause
-                time.sleep(0.5)
-                try:
-                    letta_client.agents.delete(aid)
-                except Exception:
-                    # Give up silently; don't raise during teardown
-                    pass
+            _safe_delete(getattr(letta_client, "agents", None), aid)
 
     # Cleanup test-created tools and sources (best-effort)
     def _cleanup_collection(client, attr: str, existing_ids: set):
@@ -170,18 +207,9 @@ def server_state_snapshot(letta_client):
             if str(iid).startswith("test") or (isinstance(name, str) and name.startswith("test")):
                 # Try common delete method names safely
                 for delete_fn_name in ("delete", "remove", "delete_tool", "delete_from_id"):
-                    delete_fn = getattr(col, delete_fn_name, None)
-                    if callable(delete_fn):
-                        try:
-                            delete_fn(iid)
-                            break
-                        except Exception:
-                            time.sleep(0.25)
-                            try:
-                                delete_fn(iid)
-                                break
-                            except Exception:
-                                continue
+                    # Try the available delete method names with backoff
+                    if _safe_delete(col, iid, delete_method_names=(delete_fn_name,)):
+                        break
 
     # Tools require a slightly different delete path in the SDK; implement
     # a dedicated handler that calls the tools resource delete method
@@ -307,3 +335,61 @@ def test_agent_factory(letta_client) -> Callable[[str, dict], object]:
         return norm
 
     return _create
+
+
+    @pytest.fixture
+    def tool_agent_factory(letta_client):
+        """Factory fixture to create a test-prefixed tool + agent and invoke it.
+
+        Yields a callable: `creator = tool_agent_factory` then `obj = creator(tool_func, query)`
+        where `obj` is a dict containing `tool`, `agent_id`, and `invoke(query)` function.
+
+        This fixture records created tool and agent ids and deletes them in teardown
+        to ensure tests leave the server in the same state.
+        """
+        from tools.tool_registry import ToolRegistry
+
+        registry = ToolRegistry()
+        created_tool_ids: list[str] = []
+        created_agent_ids: list[str] = []
+
+        def _create(tool_func, query: str = "hello"):
+            tool_info = registry.create_tool_in_letta(tool_func)
+            tid = tool_info.get("id")
+            if tid:
+                created_tool_ids.append(tid)
+
+            agent = letta_client.agents.create(
+                name=f"test-agent-toolcall-{tid[:8] if tid else 'auto'}",
+                memory_blocks=[{"label": "human", "value": "tester"}, {"label": "persona", "value": "tester"}],
+                tool_ids=[tid] if tid else [],
+                model="openai/gpt-4o-mini",
+                embedding="openai/text-embedding-3-small",
+            )
+            aid = getattr(agent, "id", None) or (agent.get("id") if isinstance(agent, dict) else None)
+            if aid:
+                created_agent_ids.append(aid)
+
+            def invoke(q: str = query):
+                kwargs_str = json.dumps({"query": q})
+                resp = letta_client.agents.messages.create(
+                    aid,
+                    messages=[{"role": "user", "content": "Invoke tool"}],
+                    assistant_message_tool_name=tool_info.get("name"),
+                    assistant_message_tool_kwarg=kwargs_str,
+                )
+                messages = getattr(resp, "messages", None) or (resp.get("messages") if isinstance(resp, dict) else [])
+                return {"response": resp, "messages": messages}
+
+            return {"tool": tool_info, "agent_id": aid, "invoke": invoke}
+
+        yield _create
+
+        # Teardown: best-effort delete created agents then tools using _safe_delete
+        for aid in created_agent_ids:
+            _safe_delete(getattr(letta_client, "agents", None), aid)
+
+        for tid in created_tool_ids:
+            tools_res = getattr(letta_client, "tools", None)
+            if tools_res:
+                _safe_delete(tools_res, tid)

@@ -2,6 +2,78 @@
 import pytest
 import os
 from unittest.mock import MagicMock, patch
+import json
+
+
+@pytest.fixture
+def tool_agent_factory(letta_client):
+    """Factory fixture to create test tool + agent for integration tests.
+
+    This is a convenience for unit tests that run against a live server.
+    It records created ids and attempts to delete them at teardown.
+    """
+    from tools.tool_registry import ToolRegistry
+
+    registry = ToolRegistry()
+    created_tool_ids = []
+    created_agent_ids = []
+
+    def _create(tool_func, query: str = "hello"):
+        tool_info = registry.create_tool_in_letta(tool_func)
+        tid = tool_info.get("id")
+        if tid:
+            created_tool_ids.append(tid)
+
+        agent = letta_client.agents.create(
+            name=f"test-agent-toolcall-{tid[:8] if tid else 'auto'}",
+            memory_blocks=[{"label": "human", "value": "tester"}, {"label": "persona", "value": "tester"}],
+            tool_ids=[tid] if tid else [],
+            model="openai/gpt-4o-mini",
+            embedding="openai/text-embedding-3-small",
+        )
+        aid = getattr(agent, "id", None) or (agent.get("id") if isinstance(agent, dict) else None)
+        if aid:
+            created_agent_ids.append(aid)
+
+        def invoke(q: str = query):
+            kwargs_str = json.dumps({"query": q})
+            resp = letta_client.agents.messages.create(
+                aid,
+                messages=[{"role": "user", "content": "Invoke tool"}],
+                assistant_message_tool_name=tool_info.get("name"),
+                assistant_message_tool_kwarg=kwargs_str,
+            )
+            messages = getattr(resp, "messages", None) or (resp.get("messages") if isinstance(resp, dict) else [])
+            return {"response": resp, "messages": messages}
+
+        return {"tool": tool_info, "agent_id": aid, "invoke": invoke}
+
+    yield _create
+
+    # Teardown
+    for aid in created_agent_ids:
+        try:
+            letta_client.agents.delete(aid)
+        except Exception:
+            try:
+                time.sleep(0.2)
+                letta_client.agents.delete(aid)
+            except Exception:
+                pass
+
+    tools_res = getattr(letta_client, "tools", None)
+    for tid in created_tool_ids:
+        if tools_res:
+            delete_fn = getattr(tools_res, "delete", None)
+            if callable(delete_fn):
+                try:
+                    delete_fn(tid)
+                except Exception:
+                    try:
+                        time.sleep(0.2)
+                        delete_fn(tid)
+                    except Exception:
+                        pass
 
 
 @pytest.fixture
