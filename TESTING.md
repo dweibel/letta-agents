@@ -167,3 +167,30 @@ Verify you're patching at the right location - where the object is imported, not
 - [pytest documentation](https://docs.pytest.org/)
 - [unittest.mock documentation](https://docs.python.org/3/library/unittest.mock.html)
 - [pytest-cov documentation](https://pytest-cov.readthedocs.io/)
+
+## Integration tests (local Letta server)
+
+These project includes example integration tests that talk to a locally
+running Letta server. By design the tests create artifacts prefixed with
+`test` and a session teardown fixture removes those artifacts so the
+server is left in the same state it was found in.
+
+Environment:
+- `LETTA_SERVER_URL` or `LETTA_BASE_URL` — URL for local server (default: `http://localhost:8283`).
+- `LETTA_API_KEY` — optional token if your local server is protected.
+
+Run integration tests only when the local Letta server is running:
+
+```bash
+# Run only integration tests
+uv run pytest -m integration -q
+
+# Run integration tests with coverage
+uv run pytest -m integration --cov=. --cov-report=term-missing
+```
+
+Notes:
+- Tests create artifacts with names/IDs starting with `test` so the
+    session fixture can safely delete them at teardown.
+- Avoid modifying existing production agents in integration tests —
+    prefer creating test agents with the provided `test_agent_factory`.
