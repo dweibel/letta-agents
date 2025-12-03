@@ -37,6 +37,20 @@ uv sync
 uv sync --all-extras
 ```
 
+### Pyenv (recommended)
+
+- **Recommended Python version:** `3.11.9` (managed via `pyenv`).
+- If you use `pyenv`, set the shell to the correct version before running tests or scripts:
+
+```bash
+pyenv shell 3.11.9
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt  # or use `uv sync` as above
+```
+
+This project was developed and tested with Python `3.11.9`; using a different patch/minor version may cause test or dependency differences.
+
+
 ### 2. Create an Agent
 
 ```python
