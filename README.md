@@ -64,13 +64,15 @@ print(response)
 
 ## Configuration
 
-Edit `.env` to set your Letta server URL and API keys:
+Edit `.env` to set your Letta server URL and API keys (copy from `.env.example` for template):
 
 ```
 LETTA_SERVER_URL=http://localhost:8283
 OPENAI_API_KEY=sk-...
 AGENT_PRODUCT_DESIGN=agent-12093926-0f0f-4776-b6b0-6c11721a1b07
 ```
+
+**Important**: `OPENAI_API_KEY` is **required**. Get it from https://platform.openai.com/api-keys
 
 ## Key Components
 
@@ -158,17 +160,21 @@ python scripts/delete_agents.py <agent-id>
 - Python 3.11+
 - [UV package manager](https://github.com/astral-sh/uv)
 - Letta server running at `http://localhost:8283`
-- OpenAI API key (configurable in `.env`)
+- **OpenAI API key** (required - get from https://platform.openai.com/api-keys)
 
 ## Environment Variables
 
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `LETTA_SERVER_URL` | URL of Letta server | Yes |
-| `OPENAI_API_KEY` | OpenAI API key | Yes |
+| `OPENAI_API_KEY` | OpenAI API key (required for agents) | **Yes** |
 | `TAVILY_API_KEY` | Tavily API key for web search | Optional |
 | `E2B_API_KEY` | E2B API key for code execution | Optional |
 | `AGENT_PRODUCT_DESIGN` | Existing product design agent ID | Optional |
+
+See `.env.example` for a template with all variables.
+
+Note about validation: the project loads settings on import and will issue a `RuntimeWarning` if required settings are missing. If you prefer an explicit exception, call `settings.validate()` which raises `ValueError` when required variables are not set.
 
 ## Architecture
 

@@ -35,5 +35,12 @@ class Settings:
             raise ValueError("LETTA_SERVER_URL environment variable is not set")
 
 
-# Initialize settings
+# Initialize and validate settings
 settings = Settings()
+
+# Validate configuration on import - raises ValueError if invalid
+try:
+    settings.validate()
+except ValueError as e:
+    import warnings
+    warnings.warn(f"Configuration warning: {e}", RuntimeWarning)

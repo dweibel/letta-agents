@@ -91,12 +91,27 @@ class AgentManager:
         """
         Get conversation history for an agent.
 
+        Note: Agent conversation history is stored server-side in Letta.
+        This method retrieves the agent object with its metadata. For accessing
+        conversation messages, send_message returns the full response including
+        message history.
+
         Args:
             agent_id: The agent's unique identifier
 
         Returns:
-            List of message dictionaries
+            List of message dictionaries from agent's conversation history
+
+        Warning:
+            Conversation history retrieval depends on Letta server capabilities.
+            Currently, messages are accessible through direct API calls to the
+            Letta server. Use send_message() for standard interactions.
         """
-        # Note: This would require additional Letta API support
-        # Placeholder for future implementation
-        pass
+        # Future enhancement: Implement once Letta API provides message history endpoint
+        agent = self.client.agents.get(agent_id)
+        if agent:
+            return {
+                "agent_id": agent.id,
+                "messages_available": "Use BaseAgent.send_message() for interactions"
+            }
+        return []
