@@ -1,7 +1,59 @@
-# Byte-compiled / optimized / DLL files
+# Python & Virtual Environment
 __pycache__/
-*.py[codz]
+*.py[cod]
 *$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+.venv/
+env/
+.env.local
+
+# UV specific
+.uv/
+uv.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Logs
+*.log
+lint_report.txt
+
+# OS
+Thumbs.db
+.DS_Store
 
 # C extensions
 *.so
